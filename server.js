@@ -3,555 +3,767 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
-const helmet = require("helmet");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { Pool } = require("pg");
-const rateLimit = require("express-rate-limit");
-const crypto = require("crypto");
 
 const app = express();
 
-app.use(helmet());
 app.use(cors());
-app.use(express.json({ limit: "1mb" }));
+app.use(express.json({ limit: "5mb" }));
 
-app.use("/api", rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 200
-}));
+const PORT = process.env.PORT || 10000;
+const JWT_SECRET = process.env.JWT_SECRET;
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").toLowerCase();
+
+if (!JWT_SECRET || !process.env.DATABASE_URL) {
+  console.error("DATABASE_URL and JWT_SECRET are required");
+  process.exit(1);
+}
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_URL?.includes("localhost")
+  ssl: process.env.DATABASE_URL.includes("localhost")
     ? false
     : { rejectUnauthorized: false }
 });
 
-const SECRET = process.env.JWT_SECRET;
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").toLowerCase();
+const db = (sql, params = []) => pool.query(sql, params);
 
-if (!SECRET || !process.env.DATABASE_URL) {
-  throw new Error("DATABASE_URL and JWT_SECRET are required");
-}
-
-const money = n => Math.round(Number(n) * 100) / 100;
-
-async function initDB() {
-  await pool.query(`
+async function initializeDatabase() {
+  await db(`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
-      name VARCHAR(80) NOT NULL,
-      email VARCHAR(180) UNIQUE NOT NULL,
+      name VARCHAR(100) NOT NULL,
+      email VARCHAR(255) UNIQUE NOT NULL,
       password TEXT NOT NULL,
-      role VARCHAR(20) DEFAULT 'user',
-      referral_code VARCHAR(20) UNIQUE NOT NULL,
+      referral_code VARCHAR(30) UNIQUE NOT NULL,
       referred_by INTEGER REFERENCES users(id),
-      upi_id VARCHAR(100),
-      bank_details TEXT,
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS wallets (
-      user_id INTEGER PRIMARY KEY REFERENCES users(id),
-      balance NUMERIC(12,2) NOT NULL DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS ledger (
-      id SERIAL PRIMARY KEY,
-      user_id INTEGER REFERENCES users(id),
-      amount NUMERIC(12,2) NOT NULL,
-      type VARCHAR(30) NOT NULL,
-      description TEXT,
-      reference VARCHAR(100) UNIQUE,
-      created_at TIMESTAMPTZ DEFAULT NOW()
+      role VARCHAR(20) DEFAULT 'user',
+      created_at TIMESTAMP DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS posts (
       id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      caption TEXT,
+      media_url TEXT,
+      media_type VARCHAR(20) DEFAULT 'image',
+      created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS likes (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+      UNIQUE(user_id, post_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS comments (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
+      comment TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS follows (
+      follower_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      following_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      created_at TIMESTAMP DEFAULT NOW(),
+      PRIMARY KEY(follower_id, following_id),
+      CHECK(follower_id <> following_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS wallet (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      balance NUMERIC(12,2) DEFAULT 0 CHECK(balance >= 0)
+    );
+
+    CREATE TABLE IF NOT EXISTS transactions (
+      id SERIAL PRIMARY KEY,
       user_id INTEGER REFERENCES users(id),
-      content TEXT NOT NULL,
-      created_at TIMESTAMPTZ DEFAULT NOW()
+      amount NUMERIC(12,2) NOT NULL CHECK(amount > 0),
+      type VARCHAR(30) NOT NULL,
+      status VARCHAR(30) DEFAULT 'pending',
+      reference VARCHAR(150) UNIQUE NOT NULL,
+      description TEXT,
+      created_at TIMESTAMP DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS withdrawals (
       id SERIAL PRIMARY KEY,
       user_id INTEGER REFERENCES users(id),
+      amount NUMERIC(12,2) NOT NULL CHECK(amount >= 100),
+      method VARCHAR(30) NOT NULL,
+      payment_details JSONB NOT NULL,
+      status VARCHAR(30) DEFAULT 'pending',
+      created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS subscriptions (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id),
+      creator_id INTEGER REFERENCES users(id),
       amount NUMERIC(12,2) NOT NULL,
-      method VARCHAR(20) NOT NULL,
-      payment_details TEXT NOT NULL,
-      status VARCHAR(20) DEFAULT 'pending',
-      created_at TIMESTAMPTZ DEFAULT NOW()
+      status VARCHAR(30) DEFAULT 'pending',
+      created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS gifts (
+      id SERIAL PRIMARY KEY,
+      sender_id INTEGER REFERENCES users(id),
+      creator_id INTEGER REFERENCES users(id),
+      amount NUMERIC(12,2) NOT NULL,
+      status VARCHAR(30) DEFAULT 'pending',
+      created_at TIMESTAMP DEFAULT NOW()
     );
   `);
+
+  console.log("Database tables ready");
 }
 
 function tokenFor(user) {
   return jwt.sign(
     { id: user.id, role: user.role },
-    SECRET,
+    JWT_SECRET,
     { expiresIn: "7d" }
   );
 }
 
-async function auth(req, res, next) {
+function auth(req, res, next) {
+  const header = req.headers.authorization || "";
+  const token = header.startsWith("Bearer ")
+    ? header.slice(7)
+    : null;
+
+  if (!token) {
+    return res.status(401).json({ success: false, message: "Login required" });
+  }
+
   try {
-    const header = req.headers.authorization || "";
-    const token = header.startsWith("Bearer ")
-      ? header.slice(7)
-      : "";
-
-    if (!token) {
-      return res.status(401).json({ error: "Login required" });
-    }
-
-    req.user = jwt.verify(token, SECRET);
+    req.user = jwt.verify(token, JWT_SECRET);
     next();
   } catch {
-    res.status(401).json({ error: "Invalid or expired token" });
+    return res.status(401).json({ success: false, message: "Invalid or expired token" });
   }
 }
 
 function adminOnly(req, res, next) {
   if (req.user.role !== "admin") {
-    return res.status(403).json({ error: "Admin access required" });
+    return res.status(403).json({ success: false, message: "Admin access required" });
   }
   next();
 }
 
+function errorHandler(res, error) {
+  console.error(error);
+  return res.status(500).json({
+    success: false,
+    message: "Server error",
+    error: process.env.NODE_ENV === "production" ? undefined : error.message
+  });
+}
+
+// HOME AND HEALTH
+
 app.get("/", (req, res) => {
   res.json({
+    success: true,
     app: "VINOD AVJS ROYAL SOCIAL",
+    message: "Backend is running successfully",
     status: "LIVE",
-    version: "2.0.0"
+    health: "/health"
   });
 });
 
-app.get("/api/health", async (req, res) => {
+app.get("/health", async (req, res) => {
   try {
-    await pool.query("SELECT 1");
-    res.json({ status: "ok", database: "connected" });
+    await db("SELECT 1");
+    res.json({ success: true, status: "healthy", database: "connected" });
   } catch {
-    res.status(503).json({ status: "database_error" });
+    res.status(503).json({ success: false, status: "unhealthy" });
   }
 });
 
 // REGISTER
-app.post("/api/register", async (req, res) => {
+
+app.post("/api/auth/register", async (req, res) => {
   try {
     const { name, email, password, referralCode } = req.body;
 
-    if (!name || !email || !password ||
-        String(name).length > 80 ||
-        String(password).length < 8) {
+    if (!name || !email || !password || password.length < 8) {
       return res.status(400).json({
-        error: "Name, email and password (8+ characters) required"
+        success: false,
+        message: "Name, valid email and password of at least 8 characters required"
       });
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
+    const normalizedEmail = email.trim().toLowerCase();
+    const existing = await db("SELECT id FROM users WHERE email=$1", [normalizedEmail]);
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return res.status(400).json({ error: "Invalid email" });
+    if (existing.rows.length) {
+      return res.status(409).json({ success: false, message: "Email already registered" });
     }
-
-    const hash = await bcrypt.hash(password, 12);
-    const code = crypto.randomBytes(5).toString("hex").toUpperCase();
 
     let referrer = null;
-
     if (referralCode) {
-      const r = await pool.query(
+      const result = await db(
         "SELECT id FROM users WHERE referral_code=$1",
-        [String(referralCode).trim().toUpperCase()]
+        [referralCode.trim()]
       );
-      if (r.rowCount) referrer = r.rows[0].id;
-    }
-
-    const client = await pool.connect();
-
-    try {
-      await client.query("BEGIN");
-
-      const result = await client.query(
-        `INSERT INTO users
-        (name,email,password,role,referral_code,referred_by)
-        VALUES ($1,$2,$3,$4,$5,$6)
-        RETURNING id,name,email,role,referral_code`,
-        [
-          String(name).trim(),
-          cleanEmail,
-          hash,
-          cleanEmail === ADMIN_EMAIL && ADMIN_EMAIL
-            ? "admin" : "user",
-          code,
-          referrer
-        ]
-      );
-
-      const user = result.rows[0];
-
-      await client.query(
-        "INSERT INTO wallets(user_id,balance) VALUES($1,0)",
-        [user.id]
-      );
-
-      await client.query("COMMIT");
-
-      res.status(201).json({
-        message: "Registration successful",
-        token: tokenFor(user),
-        user
-      });
-    } catch (e) {
-      await client.query("ROLLBACK");
-      if (e.code === "23505") {
-        return res.status(409).json({ error: "Email already registered" });
+      if (!result.rows.length) {
+        return res.status(400).json({ success: false, message: "Invalid referral code" });
       }
-      throw e;
-    } finally {
-      client.release();
+      referrer = result.rows[0].id;
     }
-  } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: "Registration failed" });
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    const code = "ROYAL" + require("crypto").randomBytes(5).toString("hex").toUpperCase();
+
+    const role = ADMIN_EMAIL && normalizedEmail === ADMIN_EMAIL ? "admin" : "user";
+
+    const result = await db(
+      `INSERT INTO users(name,email,password,referral_code,referred_by,role)
+       VALUES($1,$2,$3,$4,$5,$6)
+       RETURNING id,name,email,referral_code,role`,
+      [name.trim(), normalizedEmail, passwordHash, code, referrer, role]
+    );
+
+    const user = result.rows[0];
+
+    await db(
+      "INSERT INTO wallet(user_id,balance) VALUES($1,0)",
+      [user.id]
+    );
+
+    res.status(201).json({
+      success: true,
+      message: "Registration successful",
+      token: tokenFor(user),
+      user
+    });
+  } catch (error) {
+    errorHandler(res, error);
   }
 });
 
 // LOGIN
-app.post("/api/login", async (req, res) => {
+
+app.post("/api/auth/login", async (req, res) => {
   try {
-    const email = String(req.body.email || "").trim().toLowerCase();
-    const password = req.body.password || "";
+    const { email, password } = req.body;
 
-    const result = await pool.query(
-      "SELECT * FROM users WHERE email=$1",
-      [email]
-    );
-
-    if (!result.rowCount ||
-        !(await bcrypt.compare(password, result.rows[0].password))) {
-      return res.status(401).json({ error: "Wrong email or password" });
+    if (!email || !password) {
+      return res.status(400).json({ success: false, message: "Email and password required" });
     }
 
-    const u = result.rows[0];
-    const user = {
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      referral_code: u.referral_code
-    };
+    const result = await db(
+      "SELECT * FROM users WHERE email=$1",
+      [email.trim().toLowerCase()]
+    );
 
-    res.json({ token: tokenFor(user), user });
-  } catch (e) {
-    res.status(500).json({ error: "Login failed" });
+    if (!result.rows.length ||
+        !(await bcrypt.compare(password, result.rows[0].password))) {
+      return res.status(401).json({ success: false, message: "Incorrect email or password" });
+    }
+
+    const user = result.rows[0];
+
+    res.json({
+      success: true,
+      message: "Login successful",
+      token: tokenFor(user),
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        referral_code: user.referral_code,
+        role: user.role
+      }
+    });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+// CURRENT USER
+
+app.get("/api/auth/me", auth, async (req, res) => {
+  try {
+    const result = await db(
+      `SELECT id,name,email,referral_code,role,created_at
+       FROM users WHERE id=$1`,
+      [req.user.id]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    res.json({ success: true, user: result.rows[0] });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+// CREATE POST
+
+app.post("/api/posts", auth, async (req, res) => {
+  try {
+    const { caption, mediaUrl, mediaType } = req.body;
+
+    if (!caption && !mediaUrl) {
+      return res.status(400).json({ success: false, message: "Post content required" });
+    }
+
+    const result = await db(
+      `INSERT INTO posts(user_id,caption,media_url,media_type)
+       VALUES($1,$2,$3,$4) RETURNING *`,
+      [req.user.id, caption || "", mediaUrl || null, mediaType || "image"]
+    );
+
+    res.status(201).json({ success: true, post: result.rows[0] });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+// FEED
+
+app.get("/api/posts", async (req, res) => {
+  try {
+    const result = await db(`
+      SELECT p.id,p.caption,p.media_url,p.media_type,p.created_at,
+        u.id AS user_id,u.name,
+        (SELECT COUNT(*) FROM likes l WHERE l.post_id=p.id) AS likes,
+        (SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id) AS comments
+      FROM posts p JOIN users u ON u.id=p.user_id
+      ORDER BY p.created_at DESC LIMIT 100
+    `);
+
+    res.json({ success: true, posts: result.rows });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+// LIKE / UNLIKE
+
+app.post("/api/posts/:id/like", auth, async (req, res) => {
+  try {
+    const postId = Number(req.params.id);
+    if (!Number.isInteger(postId) || postId < 1) {
+      return res.status(400).json({ success: false, message: "Invalid post ID" });
+    }
+
+    const exists = await db("SELECT id FROM posts WHERE id=$1", [postId]);
+    if (!exists.rows.length) {
+      return res.status(404).json({ success: false, message: "Post not found" });
+    }
+
+    const liked = await db(
+      "SELECT 1 FROM likes WHERE user_id=$1 AND post_id=$2",
+      [req.user.id, postId]
+    );
+
+    if (liked.rows.length) {
+      await db("DELETE FROM likes WHERE user_id=$1 AND post_id=$2", [req.user.id, postId]);
+      return res.json({ success: true, liked: false });
+    }
+
+    await db(
+      "INSERT INTO likes(user_id,post_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
+      [req.user.id, postId]
+    );
+
+    res.json({ success: true, liked: true });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+// COMMENTS
+
+app.post("/api/posts/:id/comments", auth, async (req, res) => {
+  try {
+    const comment = String(req.body.comment || "").trim();
+    const postId = Number(req.params.id);
+
+    if (!comment || comment.length > 2000) {
+      return res.status(400).json({ success: false, message: "Valid comment required" });
+    }
+
+    const result = await db(
+      `INSERT INTO comments(user_id,post_id,comment)
+       SELECT $1,p.id,$3 FROM posts p WHERE p.id=$2
+       RETURNING *`,
+      [req.user.id, postId, comment]
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({ success: false, message: "Post not found" });
+    }
+
+    res.status(201).json({ success: true, comment: result.rows[0] });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+app.get("/api/posts/:id/comments", async (req, res) => {
+  try {
+    const result = await db(
+      `SELECT c.id,c.comment,c.created_at,u.id AS user_id,u.name
+       FROM comments c JOIN users u ON u.id=c.user_id
+       WHERE c.post_id=$1 ORDER BY c.created_at DESC`,
+      [Number(req.params.id)]
+    );
+    res.json({ success: true, comments: result.rows });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+// FOLLOW / UNFOLLOW
+
+app.post("/api/users/:id/follow", auth, async (req, res) => {
+  try {
+    const target = Number(req.params.id);
+
+    if (!Number.isInteger(target) || target === req.user.id) {
+      return res.status(400).json({ success: false, message: "Invalid user ID" });
+    }
+
+    const user = await db("SELECT id FROM users WHERE id=$1", [target]);
+    if (!user.rows.length) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    const existing = await db(
+      "SELECT 1 FROM follows WHERE follower_id=$1 AND following_id=$2",
+      [req.user.id, target]
+    );
+
+    if (existing.rows.length) {
+      await db("DELETE FROM follows WHERE follower_id=$1 AND following_id=$2", [req.user.id, target]);
+      return res.json({ success: true, following: false });
+    }
+
+    await db(
+      "INSERT INTO follows(follower_id,following_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
+      [req.user.id, target]
+    );
+
+    res.json({ success: true, following: true });
+  } catch (error) {
+    errorHandler(res, error);
   }
 });
 
 // PROFILE
-app.get("/api/me", auth, async (req, res) => {
-  const r = await pool.query(
-    `SELECT id,name,email,role,referral_code,upi_id,
-    created_at FROM users WHERE id=$1`,
-    [req.user.id]
-  );
-  if (!r.rowCount) return res.status(404).json({ error: "User not found" });
-  res.json(r.rows[0]);
-});
 
-// SAVE PAYMENT DETAILS
-app.post("/api/payment-details", auth, async (req, res) => {
-  const { upiId, bankDetails } = req.body;
+app.get("/api/users/:id", async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const result = await db(
+      `SELECT u.id,u.name,u.created_at,
+       (SELECT COUNT(*) FROM posts WHERE user_id=u.id) AS posts,
+       (SELECT COUNT(*) FROM follows WHERE following_id=u.id) AS followers,
+       (SELECT COUNT(*) FROM follows WHERE follower_id=u.id) AS following
+       FROM users u WHERE u.id=$1`,
+      [id]
+    );
 
-  if (upiId && String(upiId).length > 100) {
-    return res.status(400).json({ error: "UPI ID too long" });
+    if (!result.rows.length) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    res.json({ success: true, profile: result.rows[0] });
+  } catch (error) {
+    errorHandler(res, error);
   }
-
-  if (bankDetails && String(bankDetails).length > 500) {
-    return res.status(400).json({ error: "Bank details too long" });
-  }
-
-  await pool.query(
-    "UPDATE users SET upi_id=$1, bank_details=$2 WHERE id=$3",
-    [upiId || null, bankDetails || null, req.user.id]
-  );
-
-  res.json({ message: "Payment details saved" });
-});
-
-// CREATE POST
-app.post("/api/posts", auth, async (req, res) => {
-  const content = String(req.body.content || "").trim();
-
-  if (!content || content.length > 3000) {
-    return res.status(400).json({ error: "Post must be 1-3000 characters" });
-  }
-
-  const r = await pool.query(
-    `INSERT INTO posts(user_id,content)
-     VALUES($1,$2)
-     RETURNING id,content,created_at`,
-    [req.user.id, content]
-  );
-
-  res.status(201).json(r.rows[0]);
-});
-
-// FEED
-app.get("/api/posts", async (req, res) => {
-  const r = await pool.query(`
-    SELECT p.id,p.content,p.created_at,u.name,u.id AS user_id
-    FROM posts p
-    JOIN users u ON u.id=p.user_id
-    ORDER BY p.created_at DESC
-    LIMIT 100
-  `);
-  res.json(r.rows);
 });
 
 // WALLET
+
 app.get("/api/wallet", auth, async (req, res) => {
-  const w = await pool.query(
-    "SELECT balance FROM wallets WHERE user_id=$1",
-    [req.user.id]
-  );
-
-  const history = await pool.query(
-    `SELECT amount,type,description,created_at
-     FROM ledger WHERE user_id=$1
-     ORDER BY id DESC LIMIT 50`,
-    [req.user.id]
-  );
-
-  res.json({
-    balance: w.rows[0]?.balance || 0,
-    history: history.rows
-  });
-});
-
-// REQUEST WITHDRAWAL
-app.post("/api/withdraw", auth, async (req, res) => {
-  const amount = money(req.body.amount);
-  const method = req.body.method;
-  const details = String(req.body.details || "").trim();
-
-  if (!Number.isFinite(amount) || amount < 100 || amount > 100000) {
-    return res.status(400).json({
-      error: "Minimum withdrawal is ₹100"
-    });
-  }
-
-  if (!["upi", "bank"].includes(method) ||
-      !details || details.length > 500) {
-    return res.status(400).json({
-      error: "Valid UPI or bank details required"
-    });
-  }
-
-  const client = await pool.connect();
-
   try {
-    await client.query("BEGIN");
-
-    const w = await client.query(
-      "SELECT balance FROM wallets WHERE user_id=$1 FOR UPDATE",
+    const result = await db(
+      "SELECT balance FROM wallet WHERE user_id=$1",
       [req.user.id]
     );
 
-    if (!w.rowCount || Number(w.rows[0].balance) < amount) {
-      throw new Error("Insufficient wallet balance");
+    const transactions = await db(
+      `SELECT amount,type,status,reference,description,created_at
+       FROM transactions WHERE user_id=$1
+       ORDER BY created_at DESC LIMIT 50`,
+      [req.user.id]
+    );
+
+    res.json({
+      success: true,
+      balance: result.rows[0]?.balance || "0.00",
+      transactions: transactions.rows
+    });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+// REFERRAL INFO
+
+app.get("/api/referrals", auth, async (req, res) => {
+  try {
+    const result = await db(
+      `SELECT referral_code,
+       (SELECT COUNT(*) FROM users WHERE referred_by=$1) AS total_referrals
+       FROM users WHERE id=$1`,
+      [req.user.id]
+    );
+
+    res.json({ success: true, referral: result.rows[0] });
+  } catch (error) {
+    errorHandler(res, error);
+  }
+});
+
+// WITHDRAWAL REQUEST - MINIMUM ₹100
+
+app.post("/api/withdrawals", auth, async (req, res) => {
+  const client = await pool.connect();
+
+  try {
+    const { amount, method, paymentDetails } = req.body;
+    const value = Number(amount);
+
+    if (!Number.isFinite(value) || value < 100) {
+      return res.status(400).json({ success: false, message: "Minimum withdrawal is ₹100" });
+    }
+
+    if (!["upi", "bank"].includes(method) || !paymentDetails ||
+        typeof paymentDetails !== "object" || Array.isArray(paymentDetails)) {
+      return res.status(400).json({ success: false, message: "Valid UPI or bank details required" });
+    }
+
+    await client.query("BEGIN");
+
+    const walletResult = await client.query(
+      "SELECT balance FROM wallet WHERE user_id=$1 FOR UPDATE",
+      [req.user.id]
+    );
+
+    if (!walletResult.rows.length ||
+        Number(walletResult.rows[0].balance) < value) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({ success: false, message: "Insufficient wallet balance" });
     }
 
     await client.query(
-      "UPDATE wallets SET balance=balance-$1 WHERE user_id=$2",
-      [amount, req.user.id]
+      "UPDATE wallet SET balance=balance-$1 WHERE user_id=$2",
+      [value, req.user.id]
     );
 
-    const r = await client.query(
-      `INSERT INTO withdrawals
-       (user_id,amount,method,payment_details)
-       VALUES($1,$2,$3,$4) RETURNING id,status`,
-      [req.user.id, amount, method, details]
+    const withdrawal = await client.query(
+      `INSERT INTO withdrawals(user_id,amount,method,payment_details)
+       VALUES($1,$2,$3,$4) RETURNING id,status,amount,method,created_at`,
+      [req.user.id, value, method, JSON.stringify(paymentDetails)]
     );
 
     await client.query(
-      `INSERT INTO ledger(user_id,amount,type,description,reference)
-       VALUES($1,$2,'withdrawal_hold','Withdrawal requested',$3)`,
-      [req.user.id, -amount, "WD-" + r.rows[0].id]
+      `INSERT INTO transactions(user_id,amount,type,status,reference,description)
+       VALUES($1,$2,'withdrawal','pending',$3,'Withdrawal request')`,
+      [req.user.id, value, "WD-" + withdrawal.rows[0].id]
     );
 
     await client.query("COMMIT");
+
     res.status(201).json({
-      message: "Withdrawal request submitted",
-      withdrawal: r.rows[0]
+      success: true,
+      message: "Withdrawal request submitted for review",
+      withdrawal: withdrawal.rows[0]
     });
-  } catch (e) {
+  } catch (error) {
     await client.query("ROLLBACK");
-    res.status(400).json({ error: e.message });
+    errorHandler(res, error);
   } finally {
     client.release();
   }
 });
 
 // USER WITHDRAWAL HISTORY
+
 app.get("/api/withdrawals", auth, async (req, res) => {
-  const r = await pool.query(
-    `SELECT id,amount,method,status,created_at
-     FROM withdrawals WHERE user_id=$1 ORDER BY id DESC`,
-    [req.user.id]
-  );
-  res.json(r.rows);
+  try {
+    const result = await db(
+      `SELECT id,amount,method,status,created_at
+       FROM withdrawals WHERE user_id=$1 ORDER BY created_at DESC`,
+      [req.user.id]
+    );
+
+    res.json({ success: true, withdrawals: result.rows });
+  } catch (error) {
+    errorHandler(res, error);
+  }
 });
 
 // ADMIN DASHBOARD
-app.get("/api/admin/summary", auth, adminOnly, async (req, res) => {
-  const [users, posts, wallets, pending] = await Promise.all([
-    pool.query("SELECT COUNT(*) FROM users"),
-    pool.query("SELECT COUNT(*) FROM posts"),
-    pool.query("SELECT COALESCE(SUM(balance),0) AS total FROM wallets"),
-    pool.query("SELECT COUNT(*) FROM withdrawals WHERE status='pending'")
-  ]);
 
-  res.json({
-    users: Number(users.rows[0].count),
-    posts: Number(posts.rows[0].count),
-    walletLiability: wallets.rows[0].total,
-    pendingWithdrawals: Number(pending.rows[0].count)
-  });
-});
+app.get("/api/admin/dashboard", auth, adminOnly, async (req, res) => {
+  try {
+    const result = await db(`
+      SELECT
+       (SELECT COUNT(*) FROM users) AS total_users,
+       (SELECT COUNT(*) FROM posts) AS total_posts,
+       (SELECT COUNT(*) FROM withdrawals WHERE status='pending') AS pending_withdrawals,
+       (SELECT COALESCE(SUM(amount),0) FROM transactions
+         WHERE type='earning' AND status='approved') AS approved_earnings
+    `);
 
-// ADMIN: VIEW WITHDRAWAL REQUESTS
-app.get("/api/admin/withdrawals", auth, adminOnly, async (req, res) => {
-  const r = await pool.query(`
-    SELECT w.id,w.user_id,u.name,u.email,w.amount,
-    w.method,w.payment_details,w.status,w.created_at
-    FROM withdrawals w JOIN users u ON u.id=w.user_id
-    ORDER BY w.id DESC LIMIT 200
-  `);
-  res.json(r.rows);
-});
-
-// ADMIN: APPROVE / MARK PAID / REJECT
-app.post("/api/admin/withdrawals/:id/status", auth, adminOnly,
-async (req, res) => {
-  const { status } = req.body;
-
-  if (!["approved", "paid", "rejected"].includes(status)) {
-    return res.status(400).json({ error: "Invalid status" });
+    res.json({ success: true, dashboard: result.rows[0] });
+  } catch (error) {
+    errorHandler(res, error);
   }
+});
 
+// ADMIN: REVIEW WITHDRAWAL
+
+app.patch("/api/admin/withdrawals/:id", auth, adminOnly, async (req, res) => {
   const client = await pool.connect();
 
   try {
+    const { status } = req.body;
+
+    if (!["approved", "paid", "rejected"].includes(status)) {
+      return res.status(400).json({ success: false, message: "Invalid status" });
+    }
+
     await client.query("BEGIN");
 
-    const r = await client.query(
+    const result = await client.query(
       "SELECT * FROM withdrawals WHERE id=$1 FOR UPDATE",
-      [req.params.id]
+      [Number(req.params.id)]
     );
 
-    if (!r.rowCount) throw new Error("Withdrawal not found");
-
-    const w = r.rows[0];
-
-    if (w.status !== "pending" && status !== "paid") {
-      throw new Error("Request already processed");
+    if (!result.rows.length || result.rows[0].status !== "pending") {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ success: false, message: "Pending withdrawal not found" });
     }
 
-    if (w.status === "paid" || w.status === "rejected") {
-      throw new Error("Request already closed");
-    }
+    const item = result.rows[0];
 
     if (status === "rejected") {
       await client.query(
-        "UPDATE wallets SET balance=balance+$1 WHERE user_id=$2",
-        [w.amount, w.user_id]
+        "UPDATE wallet SET balance=balance+$1 WHERE user_id=$2",
+        [item.amount, item.user_id]
       );
-
       await client.query(
-        `INSERT INTO ledger(user_id,amount,type,description,reference)
-         VALUES($1,$2,'refund','Withdrawal rejected and refunded',$3)`,
-        [w.user_id, w.amount, "RF-" + w.id]
+        "UPDATE transactions SET status='rejected' WHERE reference=$1",
+        ["WD-" + item.id]
       );
     }
 
     await client.query(
       "UPDATE withdrawals SET status=$1 WHERE id=$2",
-      [status, w.id]
+      [status, item.id]
     );
 
+    if (status === "paid") {
+      await client.query(
+        "UPDATE transactions SET status='paid' WHERE reference=$1",
+        ["WD-" + item.id]
+      );
+    }
+
     await client.query("COMMIT");
-    res.json({ message: "Withdrawal status updated", status });
-  } catch (e) {
+    res.json({ success: true, message: "Withdrawal updated", status });
+  } catch (error) {
     await client.query("ROLLBACK");
-    res.status(400).json({ error: e.message });
+    errorHandler(res, error);
   } finally {
     client.release();
   }
 });
 
-// ADMIN: VERIFIED EARNING CREDIT
-app.post("/api/admin/credit", auth, adminOnly, async (req, res) => {
-  const userId = Number(req.body.userId);
-  const amount = money(req.body.amount);
-  const description = String(req.body.description || "").trim();
-  const reference = String(req.body.reference || "").trim();
+// ADMIN: CREDIT VERIFIED EARNING ONLY
 
-  if (!Number.isInteger(userId) || userId <= 0 ||
-      !Number.isFinite(amount) || amount <= 0 ||
-      amount > 100000 || !description ||
-      !reference || reference.length > 100) {
-    return res.status(400).json({ error: "Invalid credit details" });
-  }
-
+app.post("/api/admin/earnings", auth, adminOnly, async (req, res) => {
   const client = await pool.connect();
 
   try {
+    const { userId, amount, reference, description } = req.body;
+    const value = Number(amount);
+
+    if (!Number.isInteger(Number(userId)) ||
+        !Number.isFinite(value) || value <= 0 ||
+        !reference || !String(reference).trim()) {
+      return res.status(400).json({ success: false, message: "Valid user, amount and reference required" });
+    }
+
     await client.query("BEGIN");
 
-    const existing = await client.query(
-      "SELECT id FROM ledger WHERE reference=$1",
-      [reference]
+    const earning = await client.query(
+      `INSERT INTO transactions(user_id,amount,type,status,reference,description)
+       VALUES($1,$2,'earning','approved',$3,$4)
+       ON CONFLICT(reference) DO NOTHING
+       RETURNING id`,
+      [Number(userId), value, String(reference).trim(), description || "Verified earning"]
     );
 
-    if (existing.rowCount) throw new Error("Duplicate reference");
+    if (!earning.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({ success: false, message: "Duplicate earning reference" });
+    }
 
-    const w = await client.query(
-      "SELECT user_id FROM wallets WHERE user_id=$1 FOR UPDATE",
-      [userId]
+    const updated = await client.query(
+      "UPDATE wallet SET balance=balance+$1 WHERE user_id=$2 RETURNING balance",
+      [value, Number(userId)]
     );
 
-    if (!w.rowCount) throw new Error("User not found");
-
-    await client.query(
-      "UPDATE wallets SET balance=balance+$1 WHERE user_id=$2",
-      [amount, userId]
-    );
-
-    await client.query(
-      `INSERT INTO ledger(user_id,amount,type,description,reference)
-       VALUES($1,$2,'earning',$3,$4)`,
-      [userId, amount, description, reference]
-    );
+    if (!updated.rows.length) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
 
     await client.query("COMMIT");
-    res.json({ message: "Verified earning credited" });
-  } catch (e) {
+
+    res.json({
+      success: true,
+      message: "Verified earning credited",
+      balance: updated.rows[0].balance
+    });
+  } catch (error) {
     await client.query("ROLLBACK");
-    res.status(400).json({ error: e.message });
+    errorHandler(res, error);
   } finally {
     client.release();
   }
 });
 
-const PORT = process.env.PORT || 10000;
+// 404 ROUTE
 
-initDB().then(() => {
-  app.listen(PORT, () => {
-    console.log("ROYAL SOCIAL running on port " + PORT);
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "API route not found",
+    path: req.path
   });
-}).catch(err => {
-  console.error("Database initialization failed:", err);
-  process.exit(1);
+});
+
+// START SERVER
+
+initializeDatabase()
+  .then(() => {
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log("VINOD AVJS ROYAL SOCIAL running on port " + PORT);
+    });
+  })
+  .catch(error => {
+    console.error("Database startup failed:", error);
+    process.exit(1);
+  });
+
+process.on("SIGTERM", async () => {
+  await pool.end();
+  process.exit(0);
 });
