@@ -1463,29 +1463,47 @@ app.use((err, req, res, next) => {
   });
 });
 
-// ==========================================
-// START SERVER
-// ==========================================
+
+/* ==========================================
+   START SERVER - RENDER FIX
+========================================== */
 
 async function start() {
   try {
-    if (!SECRET || SECRET.length < 32 || !process.env.DATABASE_URL) {
-      throw new Error(
-        "Valid DATABASE_URL and JWT_SECRET (minimum 32 characters) required"
-      );
+    if (!SECRET || SECRET.length < 32) {
+      throw new Error("JWT_SECRET must be at least 32 characters");
     }
 
-    await setup();
+    if (!process.env.DATABASE_URL) {
+      throw new Error("DATABASE_URL is missing");
+    }
 
-    app.listen(PORT,"0.0.0.0",() => {
-      console.log(
-        "VINOD AVJS ENTERTAINMENT Backend " +
-        API_VERSION + " running on port " + PORT
-      );
+    // Database connection check
+    await db("SELECT 1");
+    console.log("PostgreSQL connected successfully");
+
+    // Create tables and run migrations
+    await setup();
+    console.log("Database setup completed");
+
+    // Render provides PORT automatically
+    const PORT = Number(process.env.PORT) || 10000;
+
+    const server = app.listen(PORT, "0.0.0.0", () => {
+      console.log("VINOD AVJS ENTERTAINMENT is LIVE");
+      console.log("Listening on port:", PORT);
     });
 
+    server.on("error", (err) => {
+      console.error("SERVER LISTEN ERROR:", err);
+      process.exit(1);
+    });
+
+    server.keepAliveTimeout = 65000;
+    server.headersTimeout = 66000;
+
   } catch (err) {
-    console.error("Server startup failed:",err);
+    console.error("SERVER STARTUP FAILED:", err);
     process.exit(1);
   }
 }
