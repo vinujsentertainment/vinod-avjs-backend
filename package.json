@@ -1,8 +1,8 @@
 
 {
   "name": "vinod-avjs-entertainment-backend",
-  "version": "3.0.1",
-  "description": "VINOD AVJS ENTERTAINMENT Backend",
+  "version": "5.0.0",
+  "description": "VINOD AVJS ENTERTAINMENT Backend API",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -18,7 +18,6 @@
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^2.0.2",
     "pg": "^8.13.1"
   }
 }
