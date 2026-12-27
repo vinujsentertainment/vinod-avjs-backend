@@ -1,775 +1,250 @@
-require("dotenv").config();
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#100f20">
+<title>VINOD AVJS ENTERTAINMENT</title>
+<!-- AdSense Auto Ads: ads appear only after Google approval and policy-compliant traffic -->
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8613836757545149" crossorigin="anonymous"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#100f20;color:#fff;font-family:Arial,sans-serif;padding-bottom:88px}
+header{background:#1b1933;padding:18px 12px;text-align:center;border-bottom:1px solid #383451;position:sticky;top:0;z-index:5}
+header h2{margin:0;color:#f3c34c;font-size:21px}header p{margin:7px 0 0;color:#bbb}
+main{max-width:760px;margin:auto;padding:14px}
+.card{background:#1d1b38;border:1px solid #393653;border-radius:17px;padding:18px;margin:14px 0}
+h3{color:#f3c34c;margin:0 0 14px}
+input,textarea,select{width:100%;padding:13px;margin:7px 0;background:#292741;color:#fff;border:1px solid #484461;border-radius:10px;font-size:16px}
+textarea{min-height:85px;resize:vertical}
+button{background:#efbd42;color:#171321;border:0;padding:12px 16px;border-radius:10px;font-weight:bold;font-size:14px;cursor:pointer;margin:4px 2px}
+button:disabled{opacity:.5}.danger{background:#ad354c;color:#fff}.secondary{background:#37334f;color:#fff}
+nav{position:fixed;bottom:0;left:0;right:0;background:#1b1933;display:flex;justify-content:space-around;gap:3px;padding:9px 2px;z-index:10;border-top:1px solid #383451}
+nav button{padding:11px 8px;font-size:12px;margin:0;flex:1}
+.page{display:none}.page.active{display:block}.notice{text-align:center;color:#f3c34c;padding:8px;overflow-wrap:anywhere;min-height:20px}
+.muted{color:#aaa;font-size:13px}.big{font-size:30px;color:#f3c34c;font-weight:bold;overflow-wrap:anywhere}
+.hidden{display:none!important}a{color:#f3c34c}.post{border-bottom:1px solid #444;padding:14px 0}.post:last-child{border:0}
+.post img,.story-img{width:100%;max-height:380px;object-fit:cover;border-radius:10px;margin-top:8px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+.pill{display:inline-block;border:1px solid #514b70;border-radius:30px;padding:7px 11px;color:#ddd;font-size:12px;margin:3px}
+.ad-space{margin:14px 0;padding:12px;min-height:50px;text-align:center;color:#888;border:1px dashed #484461;border-radius:10px;font-size:12px}
+.user-line{display:flex;align-items:center;gap:10px}.avatar{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#37334f}
+.actions{display:flex;gap:5px;flex-wrap:wrap}.actions button{font-size:12px;padding:9px 11px}
+@media(max-width:390px){header h2{font-size:18px}nav button{font-size:10px;padding:10px 4px}.card{padding:15px}}
+</style>
+</head>
+<body>
+<header><h2>👑 VINOD AVJS ENTERTAINMENT</h2><p>Connect • Create • Earn</p></header>
+<div id="notice" class="notice" aria-live="polite"></div>
+<main>
+<section id="authPage" class="page active">
+ <div class="card">
+  <h3>Welcome to VINOD AVJS ENTERTAINMENT</h3>
+  <div id="loginBox">
+   <h3>Login</h3>
+   <input id="loginEmail" type="email" placeholder="Email" autocomplete="email">
+   <input id="loginPassword" type="password" placeholder="Password" autocomplete="current-password">
+   <button onclick="login()">Login</button>
+   <p>New user? <a href="#" onclick="showRegister();return false">Create Account</a></p>
+  </div>
+  <div id="registerBox" class="hidden">
+   <h3>Create Account</h3>
+   <input id="regName" placeholder="Full Name" maxlength="100" autocomplete="name">
+   <input id="regUsername" placeholder="Username (optional)" maxlength="30">
+   <input id="regEmail" type="email" placeholder="Email" autocomplete="email">
+   <input id="regPassword" type="password" placeholder="Password (minimum 8 characters)" autocomplete="new-password">
+   <input id="regReferral" placeholder="Referral Code (optional)">
+   <button onclick="register()">Register</button>
+   <p>Already registered? <a href="#" onclick="showLogin();return false">Login</a></p>
+  </div>
+ </div>
+</section>
 
-const express = require("express");
-const cors = require("cors");
-const helmet = require("helmet");
-const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const { Pool } = require("pg");
-const rateLimit = require("express-rate-limit");
-const crypto = require("crypto");
+<section id="homePage" class="page">
+ <div class="card"><h3 id="welcome">Welcome 👋</h3><p>Welcome to your entertainment community.</p><button onclick="refreshHome()">Refresh Feed</button></div>
+ <div class="card"><h3>Stories</h3><input id="storyUrl" type="url" placeholder="Story image/video URL (HTTPS)"><input id="storyCaption" placeholder="Story caption"><button onclick="createStory()">Add 24-hour Story</button><div id="stories">Loading stories...</div></div>
+ <div class="ad-space">Advertisement</div>
+ <div class="card"><h3>Create Post</h3><textarea id="postContent" placeholder="What's on your mind?" maxlength="5000"></textarea><input id="postImage" type="url" placeholder="Image URL (optional)"><select id="postMediaType"><option value="image">Image</option><option value="video">Video URL</option></select><input id="postLocation" placeholder="Location (optional)"><button onclick="createPost()">Publish Post</button></div>
+ <div class="card"><h3>Community Feed</h3><div id="feed">Loading...</div></div>
+</section>
 
-const app = express();
+<section id="discoverPage" class="page">
+ <div class="card"><h3>Discover People</h3><input id="searchUsers" placeholder="Search name or username"><button onclick="searchPeople()">Search</button><div id="searchResults"></div></div>
+</section>
 
-app.set("trust proxy", 1);
+<section id="walletPage" class="page">
+ <div class="card"><h3>My Wallet</h3><div class="big" id="balance">₹0.00</div><p class="muted">Verified available balance</p><button onclick="loadWallet()">Refresh Balance</button></div>
+ <div class="ad-space">Advertisement</div>
+ <div class="card"><h3>Withdraw Money</h3><p class="muted">Minimum withdrawal ₹100</p><input id="withdrawAmount" type="number" min="100" max="100000" placeholder="Amount in ₹"><select id="withdrawMethod"><option value="UPI">UPI - PhonePe / Google Pay</option><option value="Bank">Bank Account</option></select><textarea id="withdrawDetails" placeholder="UPI ID or bank account details"></textarea><button onclick="withdraw()">Submit Withdrawal</button></div>
+ <div class="card"><h3>Transaction History</h3><div id="transactions">Loading...</div></div>
+ <div class="card"><h3>Withdrawal History</h3><div id="withdrawals">Loading...</div></div>
+</section>
 
-app.use(helmet({ crossOriginResourcePolicy: false }));
-app.use(cors({
-  origin: [
-    "https://vinu-js-frontend.vercel.app",
-    "http://localhost:3000",
-    "http://127.0.0.1:5500"
-  ],
-  methods: ["GET", "POST", "PATCH", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"]
-}));
+<section id="referPage" class="page">
+ <div class="card"><h3>Refer & Earn</h3><p>Share your referral code with friends.</p><div class="big" id="referralCode">---</div><button onclick="copyReferral()">Copy Referral Code</button><p class="muted">Referral rewards are credited only after eligibility and verification. Referral code sharing alone does not credit money.</p></div>
+</section>
 
-app.use(express.json({ limit: "2mb" }));
+<section id="inboxPage" class="page">
+ <div class="card"><h3>Direct Messages</h3><input id="messageUserId" type="number" placeholder="Friend's User ID"><button onclick="openConversation()">Open Conversation</button><div id="conversation"></div><textarea id="messageText" placeholder="Write a message"></textarea><button onclick="sendMessage()">Send Message</button></div>
+</section>
 
-app.use("/api", rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: 300,
-  standardHeaders: true,
-  legacyHeaders: false
-}));
+<section id="notificationsPage" class="page">
+ <div class="card"><h3>Notifications</h3><button onclick="loadNotifications()">Refresh</button><button class="secondary" onclick="readAllNotifications()">Mark all read</button><div id="notifications"></div></div>
+</section>
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: process.env.DATABASE_URL
-    ? { rejectUnauthorized: false }
-    : false,
-  connectionTimeoutMillis: 15000,
-  idleTimeoutMillis: 30000,
-  max: 10
-});
+<section id="savedPage" class="page">
+ <div class="card"><h3>Saved Posts</h3><button onclick="loadSaved()">Refresh</button><div id="savedPosts"></div></div>
+</section>
 
-const SECRET = process.env.JWT_SECRET;
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+<section id="profilePage" class="page">
+ <div class="card"><h3>My Profile</h3><div id="profileInfo">Loading...</div><input id="editName" placeholder="Display name"><input id="editUsername" placeholder="Username"><input id="editAvatar" type="url" placeholder="Avatar image URL"><input id="editWebsite" placeholder="Website URL"><textarea id="editBio" maxlength="500" placeholder="Bio"></textarea><label><input id="privateAccount" type="checkbox" style="width:auto"> Private account</label><button onclick="saveProfile()">Save Profile</button><button class="danger" onclick="logout()">Logout</button></div>
+</section>
+</main>
 
-if (!SECRET || !process.env.DATABASE_URL) {
-  console.error("DATABASE_URL and JWT_SECRET are required");
+<nav id="bottomNav" class="hidden">
+ <button onclick="showPage('homePage');refreshHome()">🏠 Home</button>
+ <button onclick="showPage('discoverPage')">🔎 Search</button>
+ <button onclick="showPage('inboxPage')">💬 Chat</button>
+ <button onclick="showPage('walletPage');loadWallet()">💰 Wallet</button>
+ <button onclick="showPage('profilePage');loadProfile()">👤 Profile</button>
+</nav>
+
+<script>
+const API="https://vinu-js-backend.onrender.com";
+let token=localStorage.getItem("royal_token")||"";
+let currentUser=null;
+let activeChatUserId=null;
+
+function message(text){document.getElementById("notice").textContent=text||"";}
+function showPage(id){
+ document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+ document.getElementById(id).classList.add("active");message("");
 }
-
-async function db(sql, params = []) {
-  return pool.query(sql, params);
+function showRegister(){loginBox.classList.add("hidden");registerBox.classList.remove("hidden");message("");}
+function showLogin(){registerBox.classList.add("hidden");loginBox.classList.remove("hidden");message("");}
+function escapeHTML(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function safeUrl(v){try{const u=new URL(String(v));return ["https:","http:"].includes(u.protocol)?u.href:"";}catch{return "";}}
+async function request(path,options={}){
+ const headers={"Content-Type":"application/json",...(options.headers||{})};
+ if(token)headers.Authorization="Bearer "+token;
+ let response;
+ try{response=await fetch(API+path,{...options,headers});}
+ catch{throw new Error("Backend connection failed. Render service check karein.");}
+ const data=await response.json().catch(()=>({message:"Invalid server response"}));
+ if(!response.ok)throw new Error(data.message||data.error||"Request failed");
+ return data;
 }
+function getArray(data,key){if(Array.isArray(data))return data;if(Array.isArray(data?.[key]))return data[key];return [];}
 
-function auth(req, res, next) {
-  try {
-    const header = req.headers.authorization || "";
-    const token = header.replace(/^Bearer\s+/i, "");
-    if (!token) {
-      return res.status(401).json({ error: "Login required" });
-    }
-    req.user = jwt.verify(token, SECRET);
-    next();
-  } catch {
-    return res.status(401).json({ error: "Invalid or expired login" });
-  }
+async function register(){
+ try{
+  const name=regName.value.trim(),email=regEmail.value.trim(),password=regPassword.value;
+  if(!name||!email||password.length<8)throw new Error("Name, valid email and minimum 8 character password required.");
+  const data=await request("/api/register",{method:"POST",body:JSON.stringify({name,email,password,username:regUsername.value.trim(),referralCode:regReferral.value.trim()})});
+  token=data.token;localStorage.setItem("royal_token",token);await startApp();message("Registration successful!");
+ }catch(e){message(e.message);}
 }
-
-function admin(req, res, next) {
-  if (!ADMIN_EMAIL || req.user.email !== ADMIN_EMAIL) {
-    return res.status(403).json({ error: "Admin access denied" });
-  }
-  next();
+async function login(){
+ try{
+  const data=await request("/api/login",{method:"POST",body:JSON.stringify({email:loginEmail.value.trim(),password:loginPassword.value})});
+  token=data.token;localStorage.setItem("royal_token",token);await startApp();message("Login successful!");
+ }catch(e){message(e.message);}
 }
-
-function tokenFor(user) {
-  return jwt.sign(
-    { id: user.id, email: user.email },
-    SECRET,
-    { expiresIn: "7d" }
-  );
+async function startApp(){
+ const data=await request("/api/me");currentUser=data.user||data;
+ document.getElementById("authPage").classList.remove("active");
+ bottomNav.classList.remove("hidden");
+ welcome.textContent="Welcome, "+(currentUser.name||currentUser.username||"Friend")+" 👋";
+ referralCode.textContent=currentUser.referral_code||"Not available";
+ fillProfileForm();showPage("homePage");
+ await Promise.allSettled([loadFeed(),loadStories(),loadWallet(),loadNotifications()]);
 }
-
-function asyncRoute(fn) {
-  return (req, res, next) => {
-    Promise.resolve(fn(req, res, next)).catch(next);
-  };
+function fillProfileForm(){
+ editName.value=currentUser.name||"";editUsername.value=currentUser.username||"";
+ editAvatar.value=currentUser.avatar||"";editWebsite.value=currentUser.website||"";
+ editBio.value=currentUser.bio||"";privateAccount.checked=!!currentUser.is_private;
 }
-
-// DATABASE SETUP AND MIGRATION
-
-async function setup() {
-  await db(`
-    CREATE TABLE IF NOT EXISTS users (
-      id SERIAL PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL,
-      password TEXT NOT NULL,
-      referral_code TEXT UNIQUE NOT NULL,
-      referred_by INTEGER REFERENCES users(id),
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS posts (
-      id SERIAL PRIMARY KEY,
-      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-      content TEXT NOT NULL DEFAULT '',
-      image_url TEXT DEFAULT '',
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS follows (
-      follower_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-      following_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-      PRIMARY KEY (follower_id, following_id),
-      CHECK (follower_id <> following_id)
-    );
-
-    CREATE TABLE IF NOT EXISTS likes (
-      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-      post_id INTEGER REFERENCES posts(id) ON DELETE CASCADE,
-      PRIMARY KEY (user_id, post_id)
-    );
-
-    CREATE TABLE IF NOT EXISTS wallet (
-      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      balance NUMERIC(12,2) NOT NULL DEFAULT 0
-        CHECK (balance >= 0)
-    );
-
-    CREATE TABLE IF NOT EXISTS transactions (
-      id BIGSERIAL PRIMARY KEY,
-      user_id INTEGER REFERENCES users(id),
-      amount NUMERIC(12,2) NOT NULL,
-      type TEXT NOT NULL,
-      description TEXT NOT NULL,
-      reference TEXT UNIQUE NOT NULL,
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS withdrawals (
-      id BIGSERIAL PRIMARY KEY,
-      user_id INTEGER REFERENCES users(id),
-      amount NUMERIC(12,2) NOT NULL,
-      method TEXT NOT NULL,
-      account_details TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'Pending',
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-
-    CREATE TABLE IF NOT EXISTS ad_events (
-      id BIGSERIAL PRIMARY KEY,
-      user_id INTEGER REFERENCES users(id),
-      provider TEXT NOT NULL,
-      event_id TEXT UNIQUE NOT NULL,
-      amount NUMERIC(12,2) NOT NULL,
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-  `);
-
-  await migrateDatabase();
+async function loadFeed(){
+ const el=document.getElementById("feed");el.textContent="Loading posts...";
+ try{
+  const data=await request("/api/posts");const posts=getArray(data,"posts");
+  if(!posts.length){el.textContent="No posts yet. Be the first to publish!";return;}
+  el.innerHTML=posts.map(p=>{
+   const img=safeUrl(p.image_url);const userId=Number(p.user_id||p.id);
+   return `<div class="post"><div class="user-line"><b>${escapeHTML(p.name||p.username||"User")}</b>${p.verified?'<span class="pill">Verified</span>':""}</div>
+   <p>${escapeHTML(p.content||"")}</p>${img?`<img src="${escapeHTML(img)}" loading="lazy" alt="Post media" onerror="this.style.display='none'">`:""}
+   <p class="muted">${escapeHTML(p.location||"")} ${escapeHTML(p.created_at||"")}</p>
+   <p>❤️ ${Number(p.likes_count??p.likes??0)} · 💬 ${Number(p.comments_count||0)}</p>
+   <div class="actions">${token?`<button onclick="likePost(${Number(p.id)})">Like / Unlike</button><button class="secondary" onclick="savePost(${Number(p.id)})">Save</button><button class="secondary" onclick="showComments(${Number(p.id)})">Comments</button><button class="secondary" onclick="reportPost(${Number(p.id)})">Report</button>`:""}</div>
+   <div id="comments-${Number(p.id)}"></div></div>`;
+  }).join("");
+ }catch(e){el.textContent=e.message;}
 }
-
-async function migrateDatabase() {
-  await db(`
-    ALTER TABLE posts
-    ADD COLUMN IF NOT EXISTS content TEXT NOT NULL DEFAULT '';
-
-    ALTER TABLE posts
-    ADD COLUMN IF NOT EXISTS image_url TEXT DEFAULT '';
-
-    ALTER TABLE posts
-    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
-
-    ALTER TABLE posts
-    ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id);
-
-    ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS referral_code TEXT;
-
-    ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS referred_by INTEGER REFERENCES users(id);
-
-    ALTER TABLE users
-    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
-
-    ALTER TABLE wallet
-    ADD COLUMN IF NOT EXISTS balance NUMERIC(12,2) DEFAULT 0;
-
-    ALTER TABLE withdrawals
-    ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'Pending';
-
-    CREATE INDEX IF NOT EXISTS posts_created_idx
-    ON posts(created_at DESC);
-
-    CREATE INDEX IF NOT EXISTS transactions_user_idx
-    ON transactions(user_id,id DESC);
-
-    CREATE INDEX IF NOT EXISTS withdrawals_user_idx
-    ON withdrawals(user_id,id DESC);
-  `);
-
-  console.log("Database migration completed");
+async function refreshHome(){await Promise.allSettled([loadFeed(),loadStories()]);}
+async function createPost(){
+ try{
+  const content=postContent.value.trim(),image=postImage.value.trim();
+  if(!content&&!image)throw new Error("Please write something or add a media URL.");
+  if(image&&!safeUrl(image))throw new Error("Please enter a valid HTTP/HTTPS URL.");
+  await request("/api/posts",{method:"POST",body:JSON.stringify({content,image_url:image,media_type:postMediaType.value,location:postLocation.value.trim()})});
+  postContent.value="";postImage.value="";postLocation.value="";message("Post published.");await loadFeed();
+ }catch(e){message(e.message);}
 }
-
-// HOME AND HEALTH
-
-app.get("/", (req, res) => {
-  res.json({
-    app: "VINOD AVJS ENTERTAINMENT",
-    status: "Live",
-    version: "4.0.0"
-  });
-});
-
-app.get("/api/health", asyncRoute(async (req, res) => {
-  await db("SELECT 1");
-  res.json({
-    status: "ok",
-    database: "connected"
-  });
-}));
-
-// REGISTRATION
-
-app.post("/api/register", asyncRoute(async (req, res) => {
-  const { name, email, password, referralCode } = req.body;
-
-  if (
-    !name || !email || !password ||
-    String(password).length < 8 ||
-    String(name).trim().length > 100
-  ) {
-    return res.status(400).json({
-      error: "Valid name, email and password of at least 8 characters required"
-    });
-  }
-
-  const cleanEmail = String(email).trim().toLowerCase();
-
-  const existing = await db(
-    "SELECT id FROM users WHERE email=$1",
-    [cleanEmail]
-  );
-
-  if (existing.rowCount) {
-    return res.status(409).json({
-      error: "Email already registered"
-    });
-  }
-
-  let referredBy = null;
-
-  if (referralCode) {
-    const ref = await db(
-      "SELECT id FROM users WHERE referral_code=$1",
-      [String(referralCode).trim().toUpperCase()]
-    );
-    if (ref.rowCount) referredBy = ref.rows[0].id;
-  }
-
-  const hash = await bcrypt.hash(password, 12);
-  const code = crypto.randomBytes(5).toString("hex").toUpperCase();
-
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const result = await client.query(
-      `INSERT INTO users
-       (name,email,password,referral_code,referred_by)
-       VALUES($1,$2,$3,$4,$5)
-       RETURNING id,name,email,referral_code`,
-      [String(name).trim(), cleanEmail, hash, code, referredBy]
-    );
-
-    const user = result.rows[0];
-
-    await client.query(
-      "INSERT INTO wallet(user_id,balance) VALUES($1,0)",
-      [user.id]
-    );
-
-    await client.query("COMMIT");
-
-    res.status(201).json({
-      message: "Registration successful",
-      token: tokenFor(user),
-      user
-    });
-
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
-  }
-}));
-
-// LOGIN
-
-app.post("/api/login", asyncRoute(async (req, res) => {
-  const email = String(req.body.email || "").trim().toLowerCase();
-  const password = String(req.body.password || "");
-
-  const result = await db(
-    "SELECT * FROM users WHERE email=$1",
-    [email]
-  );
-
-  if (!result.rowCount) {
-    return res.status(401).json({ error: "Invalid login" });
-  }
-
-  const user = result.rows[0];
-
-  if (!await bcrypt.compare(password, user.password)) {
-    return res.status(401).json({ error: "Invalid login" });
-  }
-
-  res.json({
-    token: tokenFor(user),
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      referral_code: user.referral_code
-    }
-  });
-}));
-
-// PROFILE
-
-app.get("/api/me", auth, asyncRoute(async (req, res) => {
-  const r = await db(`
-    SELECT u.id,u.name,u.email,u.referral_code,
-    COALESCE(w.balance,0) AS balance
-    FROM users u
-    LEFT JOIN wallet w ON w.user_id=u.id
-    WHERE u.id=$1
-  `, [req.user.id]);
-
-  if (!r.rowCount) {
-    return res.status(404).json({ error: "User not found" });
-  }
-
-  res.json(r.rows[0]);
-}));
-
-// COMMUNITY FEED
-
-app.get("/api/posts", asyncRoute(async (req, res) => {
-  const r = await db(`
-    SELECT
-      p.id,
-      p.content,
-      p.image_url,
-      p.created_at,
-      u.id AS user_id,
-      u.name,
-      COUNT(DISTINCT l.user_id)::int AS likes
-    FROM posts p
-    JOIN users u ON u.id=p.user_id
-    LEFT JOIN likes l ON l.post_id=p.id
-    GROUP BY p.id,u.id
-    ORDER BY p.created_at DESC
-    LIMIT 100
-  `);
-
-  res.json(r.rows);
-}));
-
-// CREATE POST
-
-app.post("/api/posts", auth, asyncRoute(async (req, res) => {
-  const content = String(req.body.content || "").trim();
-  const image = String(req.body.image_url || "").trim();
-
-  if (!content && !image) {
-    return res.status(400).json({ error: "Post content required" });
-  }
-
-  if (content.length > 5000 || image.length > 2000) {
-    return res.status(400).json({ error: "Post too long" });
-  }
-
-  const r = await db(
-    `INSERT INTO posts(user_id,content,image_url)
-     VALUES($1,$2,$3) RETURNING *`,
-    [req.user.id, content, image]
-  );
-
-  res.status(201).json(r.rows[0]);
-}));
-
-// LIKE AND UNLIKE
-
-app.post("/api/posts/:id/like", auth, asyncRoute(async (req, res) => {
-  const id = Number(req.params.id);
-
-  if (!Number.isInteger(id) || id <= 0) {
-    return res.status(400).json({ error: "Invalid post" });
-  }
-
-  const exists = await db(
-    "SELECT id FROM posts WHERE id=$1",
-    [id]
-  );
-
-  if (!exists.rowCount) {
-    return res.status(404).json({ error: "Post not found" });
-  }
-
-  const old = await db(
-    "SELECT 1 FROM likes WHERE user_id=$1 AND post_id=$2",
-    [req.user.id, id]
-  );
-
-  if (old.rowCount) {
-    await db(
-      "DELETE FROM likes WHERE user_id=$1 AND post_id=$2",
-      [req.user.id, id]
-    );
-    return res.json({ liked: false });
-  }
-
-  await db(
-    "INSERT INTO likes(user_id,post_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
-    [req.user.id, id]
-  );
-
-  res.json({ liked: true });
-}));
-
-// FOLLOW AND UNFOLLOW
-
-app.post("/api/users/:id/follow", auth, asyncRoute(async (req, res) => {
-  const id = Number(req.params.id);
-
-  if (!Number.isInteger(id) || id <= 0 || id === req.user.id) {
-    return res.status(400).json({ error: "Invalid user" });
-  }
-
-  const exists = await db(
-    "SELECT id FROM users WHERE id=$1",
-    [id]
-  );
-
-  if (!exists.rowCount) {
-    return res.status(404).json({ error: "User not found" });
-  }
-
-  const old = await db(
-    "SELECT 1 FROM follows WHERE follower_id=$1 AND following_id=$2",
-    [req.user.id, id]
-  );
-
-  if (old.rowCount) {
-    await db(
-      "DELETE FROM follows WHERE follower_id=$1 AND following_id=$2",
-      [req.user.id, id]
-    );
-    return res.json({ following: false });
-  }
-
-  await db(
-    "INSERT INTO follows(follower_id,following_id) VALUES($1,$2) ON CONFLICT DO NOTHING",
-    [req.user.id, id]
-  );
-
-  res.json({ following: true });
-}));
-
-// WALLET AND TRANSACTIONS
-
-app.get("/api/wallet", auth, asyncRoute(async (req, res) => {
-  const [w, t] = await Promise.all([
-    db("SELECT balance FROM wallet WHERE user_id=$1", [req.user.id]),
-    db(`
-      SELECT amount,type,description,created_at
-      FROM transactions
-      WHERE user_id=$1
-      ORDER BY id DESC LIMIT 50
-    `, [req.user.id])
-  ]);
-
-  res.json({
-    balance: w.rows[0]?.balance || 0,
-    transactions: t.rows
-  });
-}));
-
-// WITHDRAWAL REQUEST
-
-app.post("/api/withdraw", auth, asyncRoute(async (req, res) => {
-  const amount = Number(req.body.amount);
-  const method = String(req.body.method || "");
-  const details = String(req.body.account_details || "").trim();
-
-  if (!Number.isFinite(amount) || amount < 100 || amount > 100000) {
-    return res.status(400).json({
-      error: "Minimum withdrawal is ₹100"
-    });
-  }
-
-  if (
-    !["UPI", "Bank"].includes(method) ||
-    details.length < 5 ||
-    details.length > 500
-  ) {
-    return res.status(400).json({
-      error: "Valid UPI or bank details required"
-    });
-  }
-
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const w = await client.query(
-      "SELECT balance FROM wallet WHERE user_id=$1 FOR UPDATE",
-      [req.user.id]
-    );
-
-    if (!w.rowCount || Number(w.rows[0].balance) < amount) {
-      throw new Error("Insufficient wallet balance");
-    }
-
-    await client.query(
-      "UPDATE wallet SET balance=balance-$1 WHERE user_id=$2",
-      [amount, req.user.id]
-    );
-
-    const r = await client.query(
-      `INSERT INTO withdrawals(user_id,amount,method,account_details)
-       VALUES($1,$2,$3,$4) RETURNING id,status`,
-      [req.user.id, amount, method, details]
-    );
-
-    await client.query(
-      `INSERT INTO transactions
-       (user_id,amount,type,description,reference)
-       VALUES($1,$2,'withdrawal','Withdrawal request',$3)`,
-      [req.user.id, -amount, "WD-" + r.rows[0].id]
-    );
-
-    await client.query("COMMIT");
-
-    res.status(201).json({
-      message: "Withdrawal request submitted",
-      withdrawal: r.rows[0]
-    });
-
-  } catch (e) {
-    await client.query("ROLLBACK");
-
-    if (e.message === "Insufficient wallet balance") {
-      return res.status(400).json({ error: e.message });
-    }
-
-    throw e;
-  } finally {
-    client.release();
-  }
-}));
-
-// WITHDRAWAL HISTORY
-
-app.get("/api/withdrawals", auth, asyncRoute(async (req, res) => {
-  const r = await db(`
-    SELECT id,amount,method,status,created_at
-    FROM withdrawals
-    WHERE user_id=$1
-    ORDER BY id DESC
-  `, [req.user.id]);
-
-  res.json(r.rows);
-}));
-
-// ADMIN DASHBOARD
-
-app.get("/api/admin/dashboard", auth, admin, asyncRoute(async (req, res) => {
-  const r = await db(`
-    SELECT
-      (SELECT COUNT(*) FROM users)::int AS users,
-      (SELECT COUNT(*) FROM posts)::int AS posts,
-      (SELECT COALESCE(SUM(balance),0) FROM wallet) AS wallet_balance,
-      (SELECT COUNT(*) FROM withdrawals WHERE status='Pending')::int
-        AS pending_withdrawals
-  `);
-
-  res.json(r.rows[0]);
-}));
-
-// ADMIN: CREDIT VERIFIED EARNINGS
-
-app.post("/api/admin/credit", auth, admin, asyncRoute(async (req, res) => {
-  const userId = Number(req.body.user_id);
-  const amount = Number(req.body.amount);
-  const description = String(req.body.description || "Verified earning").slice(0, 200);
-  const reference = String(req.body.reference || "").trim();
-
-  if (
-    !Number.isInteger(userId) ||
-    !Number.isFinite(amount) ||
-    amount <= 0 ||
-    amount > 100000 ||
-    !reference
-  ) {
-    return res.status(400).json({
-      error: "Valid user, amount and reference required"
-    });
-  }
-
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const user = await client.query(
-      "SELECT id FROM users WHERE id=$1",
-      [userId]
-    );
-
-    if (!user.rowCount) throw new Error("User not found");
-
-    const r = await client.query(
-      `INSERT INTO transactions
-       (user_id,amount,type,description,reference)
-       VALUES($1,$2,'earning',$3,$4)
-       ON CONFLICT(reference) DO NOTHING
-       RETURNING id`,
-      [userId, amount, description, reference]
-    );
-
-    if (!r.rowCount) {
-      throw new Error("Duplicate earning reference");
-    }
-
-    await client.query(
-      "INSERT INTO wallet(user_id,balance) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET balance=wallet.balance+EXCLUDED.balance",
-      [userId, amount]
-    );
-
-    await client.query("COMMIT");
-
-    res.json({ message: "Verified earning credited" });
-
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
-  }
-}));
-
-// ADMIN: VIEW WITHDRAWALS
-
-app.get("/api/admin/withdrawals", auth, admin, asyncRoute(async (req, res) => {
-  const r = await db(`
-    SELECT w.id,w.user_id,w.amount,w.method,w.status,w.created_at,
-    u.name,u.email
-    FROM withdrawals w
-    JOIN users u ON u.id=w.user_id
-    ORDER BY w.id DESC LIMIT 200
-  `);
-
-  res.json(r.rows);
-}));
-
-// ADMIN: UPDATE WITHDRAWAL
-
-app.patch("/api/admin/withdrawals/:id", auth, admin, asyncRoute(async (req, res) => {
-  const id = Number(req.params.id);
-  const status = req.body.status;
-
-  if (!Number.isInteger(id) || id <= 0 ||
-      !["Approved", "Paid", "Rejected"].includes(status)) {
-    return res.status(400).json({ error: "Invalid request" });
-  }
-
-  const client = await pool.connect();
-
-  try {
-    await client.query("BEGIN");
-
-    const r = await client.query(
-      "SELECT * FROM withdrawals WHERE id=$1 FOR UPDATE",
-      [id]
-    );
-
-    if (!r.rowCount) throw new Error("Withdrawal not found");
-
-    const item = r.rows[0];
-
-    if (item.status === "Paid" || item.status === "Rejected") {
-      throw new Error("Withdrawal already closed");
-    }
-
-    if (status === "Rejected") {
-      await client.query(
-        `UPDATE wallet SET balance=balance+$1 WHERE user_id=$2`,
-        [item.amount, item.user_id]
-      );
-
-      await client.query(
-        `INSERT INTO transactions
-         (user_id,amount,type,description,reference)
-         VALUES($1,$2,'refund','Withdrawal rejected',$3)
-         ON CONFLICT(reference) DO NOTHING`,
-        [item.user_id, item.amount, "WR-" + item.id]
-      );
-    }
-
-    await client.query(
-      "UPDATE withdrawals SET status=$1 WHERE id=$2",
-      [status, id]
-    );
-
-    await client.query("COMMIT");
-
-    res.json({ message: "Withdrawal updated", status });
-
-  } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
-  }
-}));
-
-// 404
-
-app.use((req, res) => {
-  res.status(404).json({ error: "API route not found" });
-});
-
-// CENTRAL ERROR HANDLER
-
-app.use((err, req, res, next) => {
-  console.error("API error:", err);
-
-  if (res.headersSent) return next(err);
-
-  res.status(500).json({
-    error: "Server error. Please try again."
-  });
-});
-
-// START SERVER
-
-const PORT = process.env.PORT || 10000;
-
-async function start() {
-  try {
-    if (!SECRET || !process.env.DATABASE_URL) {
-      throw new Error("Missing DATABASE_URL or JWT_SECRET");
-    }
-
-    await setup();
-
-    app.listen(PORT, "0.0.0.0", () => {
-      console.log("VINOD AVJS ENTERTAINMENT running on " + PORT);
-    });
-  } catch (err) {
-    console.error("Database setup failed:", err);
-    process.exit(1);
-  }
+async function likePost(id){try{await request(`/api/posts/${id}/like`,{method:"POST"});await loadFeed();}catch(e){message(e.message);}}
+async function savePost(id){try{await request(`/api/posts/${id}/save`,{method:"POST"});message("Post saved.");}catch(e){message(e.message);}}
+async function showComments(id){
+ const box=document.getElementById(`comments-${id}`);box.innerHTML="Loading comments...";
+ try{
+  const data=await request(`/api/posts/${id}/comments`);const comments=getArray(data,"comments");
+  box.innerHTML=comments.map(c=>`<p class="muted"><b>${escapeHTML(c.username||c.name||"User")}</b>: ${escapeHTML(c.content)}</p>`).join("")+
+   `<textarea id="commentText-${id}" placeholder="Write a comment"></textarea><button onclick="addComment(${id})">Comment</button>`;
+ }catch(e){box.textContent=e.message;}
 }
+async function addComment(id){try{const content=document.getElementById(`commentText-${id}`).value.trim();if(!content)throw new Error("Write a comment first.");await request(`/api/posts/${id}/comments`,{method:"POST",body:JSON.stringify({content})});await showComments(id);}catch(e){message(e.message);}}
+async function reportPost(id){const reason=prompt("Why are you reporting this post?");if(!reason)return;try{await request(`/api/posts/${id}/report`,{method:"POST",body:JSON.stringify({reason})});message("Report submitted.");}catch(e){message(e.message);}}
 
-start();
+async function loadStories(){
+ const el=document.getElementById("stories");if(!el)return;el.textContent="Loading stories...";
+ try{const data=await request("/api/stories");const stories=getArray(data,"stories");
+  el.innerHTML=stories.length?stories.map(s=>{const url=safeUrl(s.media_url);return `<div class="post"><b>${escapeHTML(s.username||s.name||"User")}</b><p>${escapeHTML(s.caption||"")}</p>${url?`<img class="story-img" src="${escapeHTML(url)}" alt="Story">`:""}<p class="muted">Expires: ${escapeHTML(s.expires_at||"")}</p><button onclick="viewStory(${Number(s.id)})">Mark viewed</button></div>`;}).join(""):"No active stories.";
+ }catch(e){el.textContent=e.message;}
+}
+async function createStory(){try{const url=storyUrl.value.trim();if(!safeUrl(url))throw new Error("Enter a valid story media URL.");await request("/api/stories",{method:"POST",body:JSON.stringify({media_url:url,media_type:"image",caption:storyCaption.value.trim()})});storyUrl.value="";storyCaption.value="";message("Story added for 24 hours.");await loadStories();}catch(e){message(e.message);}}
+async function viewStory(id){try{await request(`/api/stories/${id}/view`,{method:"POST"});message("Story marked viewed.");}catch(e){message(e.message);}}
+
+async function loadWallet(){
+ try{const data=await request("/api/wallet");balance.textContent="₹"+Number(data.balance??data.wallet?.balance??0).toFixed(2);
+  const tx=getArray(data,"transactions");transactions.innerHTML=tx.length?tx.map(t=>`<div class="post">${escapeHTML(t.description)}<br>₹${escapeHTML(t.amount)}<p class="muted">${escapeHTML(t.type)} · ${escapeHTML(t.created_at)}</p></div>`).join(""):"No transactions yet";
+  const wd=await request("/api/withdrawals");const list=getArray(wd,"withdrawals");withdrawals.innerHTML=list.length?list.map(w=>`<div class="post">₹${escapeHTML(w.amount)} · ${escapeHTML(w.method)}<p>Status: ${escapeHTML(w.status)}</p></div>`).join(""):"No withdrawals yet";
+ }catch(e){transactions.textContent=e.message;withdrawals.textContent=e.message;}
+}
+async function withdraw(){
+ try{const amount=Number(withdrawAmount.value),details=withdrawDetails.value.trim();if(!Number.isFinite(amount)||amount<100)throw new Error("Minimum withdrawal ₹100.");if(!details)throw new Error("Enter UPI or bank details.");
+  const data=await request("/api/withdraw",{method:"POST",body:JSON.stringify({amount,method:withdrawMethod.value,account_details:details})});
+  withdrawAmount.value="";withdrawDetails.value="";message(data.message||"Withdrawal request submitted. Payment is not automatic.");await loadWallet();
+ }catch(e){message(e.message);}
+}
+async function copyReferral(){try{await navigator.clipboard.writeText(currentUser?.referral_code||"");message("Referral code copied.");}catch{message("Referral code: "+(currentUser?.referral_code||""));}}
+
+async function searchPeople(){
+ try{const q=searchUsers.value.trim();if(!q)throw new Error("Enter a name or username.");const data=await request("/api/users/search?q="+encodeURIComponent(q));const users=getArray(data,"users");
+  searchResults.innerHTML=users.length?users.map(u=>`<div class="post"><b>${escapeHTML(u.name)}</b> <span class="muted">@${escapeHTML(u.username||"")}</span><p>${escapeHTML(u.bio||"")}</p><button onclick="followUser(${Number(u.id)})">Follow / Unfollow</button><button class="secondary" onclick="startChatWith(${Number(u.id)})">Message</button></div>`).join(""):"No users found.";
+ }catch(e){message(e.message);}
+}
+async function followUser(id){try{const d=await request(`/api/users/${id}/follow`,{method:"POST"});message(d.following?"Following user.":"Unfollowed user.");}catch(e){message(e.message);}}
+function startChatWith(id){message("User ID selected: "+id);messageUserId.value=id;activeChatUserId=id;openConversation();}
+async function openConversation(){try{const id=Number(messageUserId.value);if(!id)throw new Error("Enter the other user's ID.");activeChatUserId=id;const data=await request(`/api/messages/${id}`);const msgs=getArray(data,"messages");conversation.innerHTML=msgs.map(m=>`<p class="post"><b>${Number(m.sender_id)===Number(currentUser.id)?"You":"Them"}:</b> ${escapeHTML(m.content)}<br><span class="muted">${escapeHTML(m.created_at)}</span></p>`).join("")||"No messages yet.";}catch(e){message(e.message);}}
+async function sendMessage(){try{const content=messageText.value.trim();if(!activeChatUserId)throw new Error("Open a conversation first.");if(!content)throw new Error("Write a message.");await request("/api/messages",{method:"POST",body:JSON.stringify({receiver_id:activeChatUserId,content})});messageText.value="";await openConversation();}catch(e){message(e.message);}}
+async function loadNotifications(){try{const data=await request("/api/notifications");const list=getArray(data,"notifications");notifications.innerHTML=list.length?list.map(n=>`<div class="post"><b>${escapeHTML(n.actor_name||"Activity")}</b> ${escapeHTML(n.message)}<p class="muted">${escapeHTML(n.created_at)} ${n.is_read?"· Read":"· New"}</p><button onclick="readNotification(${Number(n.id)})">Mark read</button></div>`).join(""):"No notifications yet.";}catch(e){notifications.textContent=e.message;}}
+async function readNotification(id){try{await request(`/api/notifications/${id}/read`,{method:"PATCH"});await loadNotifications();}catch(e){message(e.message);}}
+async function readAllNotifications(){try{await request("/api/notifications/read-all",{method:"POST"});await loadNotifications();}catch(e){message(e.message);}}
+async function loadSaved(){try{const data=await request("/api/saved-posts");const list=getArray(data,"posts");savedPosts.innerHTML=list.length?list.map(p=>`<div class="post"><b>${escapeHTML(p.name||p.username||"User")}</b><p>${escapeHTML(p.content||"")}</p><button class="secondary" onclick="unsavePost(${Number(p.id)})">Remove saved</button></div>`).join(""):"No saved posts.";}catch(e){savedPosts.textContent=e.message;}}
+async function unsavePost(id){try{await request(`/api/posts/${id}/save`,{method:"DELETE"});await loadSaved();}catch(e){message(e.message);}}
+async function loadProfile(){if(!currentUser)return;profileInfo.innerHTML=`Name: ${escapeHTML(currentUser.name)}<br>Username: @${escapeHTML(currentUser.username||"")}<br>Email: ${escapeHTML(currentUser.email)}<br>User ID: ${escapeHTML(currentUser.id)}`;fillProfileForm();}
+async function saveProfile(){try{const data=await request("/api/me",{method:"PATCH",body:JSON.stringify({name:editName.value.trim(),username:editUsername.value.trim(),avatar:editAvatar.value.trim(),website:editWebsite.value.trim(),bio:editBio.value.trim(),is_private:privateAccount.checked})});currentUser=data.user||data;await loadProfile();message("Profile updated.");}catch(e){message(e.message);}}
+function logout(){localStorage.removeItem("royal_token");token="";currentUser=null;bottomNav.classList.add("hidden");showPage("authPage");showLogin();message("Logged out.");}
+async function initialize(){if(!token)return;try{await startApp();}catch(e){localStorage.removeItem("royal_token");token="";currentUser=null;bottomNav.classList.add("hidden");showPage("authPage");message("Please login again: "+e.message);}}
+initialize();
+</script>
+</body>
+</html>
